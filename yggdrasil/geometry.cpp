@@ -672,12 +672,16 @@ static PyObject* ply_new(PyTypeObject* type, PyObject* args, PyObject* kwargs)
     PlyObject* v = (PlyObject*) type->tp_alloc(type, 0);
     if (v == NULL)
         return NULL;
-    if (vertObject != NULL &&
-	PyObject_IsInstance(vertObject, (PyObject*)&Ply_Type)) {
+    int is_ply = (vertObject != NULL) ? PyObject_IsInstance(vertObject, (PyObject*)&Ply_Type) : 0;
+    if (is_ply < 0)
+	return NULL;
+    int is_obj = (vertObject != NULL && !is_ply) ? PyObject_IsInstance(vertObject, (PyObject*)&ObjWavefront_Type) : 0;
+    if (is_obj < 0)
+	return NULL;
+    if (is_ply) {
 	v->ply = new Ply(*(((PlyObject*)vertObject)->ply));
 	vertObject = NULL;
-    } else if (vertObject != NULL &&
-	       PyObject_IsInstance(vertObject, (PyObject*)&ObjWavefront_Type)) {
+    } else if (is_obj) {
 	v->ply = new Ply(*(((ObjWavefrontObject*)vertObject)->obj));
 	vertObject = NULL;
     } else {
@@ -810,7 +814,10 @@ static int ply_add_elements_from_dict(PyObject *self, PyObject* kwargs,
 
 static PyObject* ply_richcompare(PyObject *self, PyObject *other, int op) {
     PyObject* value = NULL;
-    if (!PyObject_IsInstance(other, (PyObject*)&Ply_Type)) {
+    int is_ply = PyObject_IsInstance(other, (PyObject*)&Ply_Type);
+    if (is_ply < 0)
+	return NULL;
+    if (!is_ply) {
 	switch (op) {
 	case (Py_EQ):
 	    value = Py_False;
@@ -1620,7 +1627,10 @@ static PyObject* ply_append(PyObject* self, PyObject* args, PyObject* kwargs) {
     PyObject* solf = NULL;
     if (!PyArg_ParseTuple(args, "O:", &solf))
 	return NULL;
-    if (!PyObject_IsInstance(solf, (PyObject*)&Ply_Type)) {
+    int is_ply = PyObject_IsInstance(solf, (PyObject*)&Ply_Type);
+    if (is_ply < 0)
+	return NULL;
+    if (!is_ply) {
 	PyErr_Format(PyExc_TypeError, "Can only append other Ply instances.");
 	return NULL;
     }
@@ -1722,7 +1732,7 @@ static PyObject* ply_merge(PyObject* self, PyObject* args, PyObject* kwargs) {
 static PyObject* ply_items(PyObject* self, PyObject*, PyObject*) {
     PlyObject* v = (PlyObject*) self;
 
-    PyObject* out = PyList_New(v->ply->elements.size());
+    PyObject* out = PyList_New(v->ply->element_order.size());
     if (out == NULL)
 	return NULL;
     Py_ssize_t i = 0;
@@ -1765,6 +1775,10 @@ static PyObject* ply_bounds_get(PyObject* self, void*) {
     PlyObject* v = (PlyObject*) self;
     std::vector<double> mins = v->ply->minimums();
     std::vector<double> maxs = v->ply->maximums();
+    if (mins.size() < 3 || maxs.size() < 3) {
+	PyErr_SetString(geom_error, "Structure has no vertex coordinates");
+	return NULL;
+    }
     npy_intp np_shape[1] = { (npy_intp) 3 };
     PyObject* pyMins = PyArray_EMPTY(1, np_shape, NPY_FLOAT64, 0);
     if (pyMins == NULL) return NULL;
@@ -2133,12 +2147,16 @@ static PyObject* objwavefront_new(PyTypeObject* type, PyObject* args, PyObject* 
     ObjWavefrontObject* v = (ObjWavefrontObject*) type->tp_alloc(type, 0);
     if (v == NULL)
         return NULL;
-    if (vertObject != NULL &&
-	PyObject_IsInstance(vertObject, (PyObject*)&ObjWavefront_Type)) {
+    int is_obj = (vertObject != NULL) ? PyObject_IsInstance(vertObject, (PyObject*)&ObjWavefront_Type) : 0;
+    if (is_obj < 0)
+	return NULL;
+    int is_ply = (vertObject != NULL && !is_obj) ? PyObject_IsInstance(vertObject, (PyObject*)&Ply_Type) : 0;
+    if (is_ply < 0)
+	return NULL;
+    if (is_obj) {
 	v->obj = (ObjWavefront*)(((ObjWavefrontObject*)vertObject)->obj->copy());
 	vertObject = NULL;
-    } else if (vertObject != NULL &&
-	       PyObject_IsInstance(vertObject, (PyObject*)&Ply_Type)) {
+    } else if (is_ply) {
 	v->obj = new ObjWavefront(*(((PlyObject*)vertObject)->ply));
 	vertObject = NULL;
     } else {
@@ -2649,7 +2667,10 @@ static PyObject* objwavefront_element2dict(const ObjElement* x, bool includeCode
 
 static PyObject* objwavefront_richcompare(PyObject *self, PyObject *other, int op) {
     PyObject* value = NULL;
-    if (!PyObject_IsInstance(other, (PyObject*)&ObjWavefront_Type)) {
+    int is_obj = PyObject_IsInstance(other, (PyObject*)&ObjWavefront_Type);
+    if (is_obj < 0)
+	return NULL;
+    if (!is_obj) {
 	switch (op) {
 	case (Py_EQ):
 	    value = Py_False;
@@ -3129,7 +3150,10 @@ static PyObject* objwavefront_append(PyObject* self, PyObject* args, PyObject* k
     PyObject* solf = NULL;
     if (!PyArg_ParseTuple(args, "O:", &solf))
 	return NULL;
-    if (!PyObject_IsInstance(solf, (PyObject*)&ObjWavefront_Type)) {
+    int is_obj = PyObject_IsInstance(solf, (PyObject*)&ObjWavefront_Type);
+    if (is_obj < 0)
+	return NULL;
+    if (!is_obj) {
 	PyErr_Format(PyExc_TypeError, "Can only append other ObjWavefront instances.");
 	return NULL;
     }
